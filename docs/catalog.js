@@ -319,7 +319,7 @@ function openZoom(productIndex, imageIndex = 0) {
 function closeZoom() {
   zoomModal.style.display = 'none';
   zoomModal.setAttribute('aria-hidden', 'true');
-  document.body.style.overflow = 'auto';
+  document.body.style.overflow = '';
   zoomMainImage.src = '';
   zoomThumbs.innerHTML = '';
   zoomCopy.textContent = 'Copiar enlace';
@@ -352,7 +352,9 @@ function renderModal() {
       src="${escapeHtml(cloudinaryWidth(source, 300))}"
       alt="Miniatura ${index + 1} de ${escapeHtml(product.name)}"
       data-image-index="${index}"
-      class="${index === currentImageIndex ? 'active' : ''}">
+      class="${index === currentImageIndex ? 'active' : ''}"
+      loading="lazy"
+      decoding="async">
   `).join('');
 
   zoomThumbs.querySelectorAll('img').forEach(thumb => {
@@ -448,8 +450,22 @@ function buildWhatsappUrl(number, text) {
 
 function cloudinaryWidth(url, width) {
   const value = String(url || '').trim();
-  if (!value.includes('/image/upload/')) return value;
-  return value.replace(/\/image\/upload\/(?:w_\d+,q_auto,f_auto\/)?/, `/image/upload/w_${width},q_auto,f_auto/`);
+  const marker = '/image/upload/';
+  const markerIndex = value.indexOf(marker);
+  if (markerIndex === -1) return value;
+
+  const prefix = value.slice(0, markerIndex + marker.length);
+  let rest = value.slice(markerIndex + marker.length);
+
+  while (rest.includes('/')) {
+    if (/^v\d+\//.test(rest)) break;
+    const slashIndex = rest.indexOf('/');
+    const segment = rest.slice(0, slashIndex);
+    if (!segment.includes('_') && !segment.includes(',')) break;
+    rest = rest.slice(slashIndex + 1);
+  }
+
+  return `${prefix}w_${width},q_auto,f_auto/${rest}`;
 }
 
 function parsePrice(value) {
