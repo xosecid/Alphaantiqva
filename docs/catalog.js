@@ -26,6 +26,15 @@ const zoomModal = document.getElementById('zoom-modal');
 const zoomMainImage = document.getElementById('zoom-main-image');
 const zoomThumbs = document.getElementById('zoom-thumbs');
 const zoomTitle = document.getElementById('zoom-title');
+const zoomPrice = document.getElementById('zoom-price');
+const zoomCounter = document.getElementById('zoom-counter');
+const zoomRef = document.getElementById('zoom-ref');
+const zoomSheetTitle = document.getElementById('zoom-sheet-title');
+const zoomSheetPrice = document.getElementById('zoom-sheet-price');
+const zoomDescription = document.getElementById('zoom-description');
+const zoomConsult = document.getElementById('zoom-consult');
+const zoomCopy = document.getElementById('zoom-copy');
+const zoomMainWrap = document.querySelector('.main-wrap');
 
 window.addEventListener('DOMContentLoaded', initialiseCatalog);
 
@@ -95,7 +104,7 @@ function renderNavigation() {
       return `<button type="button" class="category-tab" data-category="${escapeHtml(category)}">${escapeHtml(label)}</button>`;
     }),
     '<span class="nav-sep" aria-hidden="true"></span>',
-    '<button type="button" class="category-tab availability-tab" data-available-only="true" aria-pressed="false">Solo disponibles</button>'
+    '<button type="button" class="category-tab" data-available-only="true" aria-pressed="false">Solo disponibles</button>'
   ];
 
   categoryNav.innerHTML = buttons.join('');
@@ -131,12 +140,7 @@ function renderCatalog() {
       ? `<div class="carousel-dots" aria-hidden="true">${product.images.map((_, index) => `<span class="${index === 0 ? 'active' : ''}"></span>`).join('')}</div>`
       : '';
 
-    const metaAction = product.sold
-      ? '<p class="piece-status">Vendido</p>'
-      : `<a class="inquiry-link" href="${escapeHtml(buildProductWhatsappUrl(product))}" target="_blank" rel="noopener">
-            ${whatsappIcon()}
-            <span>Consultar</span>
-          </a>`;
+    const soldLabel = product.sold ? '<p class="piece-status">Vendido</p>' : '';
 
     return `
       <article class="item item-${escapeHtml(product.category)}${product.sold ? ' is-sold' : ' is-available'}" id="${escapeHtml(product.id)}" data-product-index="${productIndex}" data-product-id="${escapeHtml(product.id)}">
@@ -149,7 +153,7 @@ function renderCatalog() {
           <a class="piece-link" href="#${escapeHtml(product.id)}">
             <h3 class="italic uppercase">${escapeHtml(title)}</h3>
           </a>
-          ${metaAction}
+          ${soldLabel}
         </div>
       </article>`;
   }).join('');
@@ -180,7 +184,7 @@ function bindStaticEvents() {
       return;
     }
 
-    if (event.target.closest('.whatsapp-link') || event.target.closest('.inquiry-link')) return;
+    if (event.target.closest('.whatsapp-link')) return;
 
     const pieceLink = event.target.closest('.piece-link');
     if (pieceLink) {
@@ -212,11 +216,14 @@ function bindStaticEvents() {
   });
 
   document.getElementById('close-btn').addEventListener('click', closeZoom);
+  zoomCopy.addEventListener('click', copyCurrentPieceLink);
 
   zoomModal.addEventListener('click', event => {
     const frame = zoomModal.querySelector('.modal-frame');
     if (frame && !frame.contains(event.target)) closeZoom();
   });
+
+  bindModalSwipe();
 
   document.addEventListener('keydown', event => {
     if (zoomModal.style.display !== 'flex') return;
@@ -315,13 +322,31 @@ function closeZoom() {
   document.body.style.overflow = 'auto';
   zoomMainImage.src = '';
   zoomThumbs.innerHTML = '';
+  zoomCopy.textContent = 'Copiar enlace';
 }
 
 function renderModal() {
   const product = products[currentProductIndex];
   if (!product) return;
 
-  zoomTitle.textContent = `${productDisplayTitle(product)}${product.sold ? ' - Vendido' : ''}`;
+  const priceLabel = Number.isFinite(product.price) ? `${formatPrice(product.price)}€` : '';
+  zoomTitle.textContent = product.name;
+  zoomPrice.textContent = priceLabel;
+  zoomRef.textContent = `${product.id} · ${product.sold ? 'Vendido' : 'Disponible'}`;
+  zoomSheetTitle.textContent = product.name;
+  zoomSheetPrice.textContent = priceLabel;
+  zoomDescription.textContent = product.description || 'Joya de colección, acabado a mano.';
+
+  if (product.sold) {
+    zoomConsult.classList.add('is-hidden');
+    zoomConsult.removeAttribute('href');
+  } else {
+    zoomConsult.classList.remove('is-hidden');
+    zoomConsult.href = buildProductWhatsappUrl(product);
+  }
+
+  zoomCopy.textContent = 'Copiar enlace';
+  zoomThumbs.hidden = product.images.length < 2;
   zoomThumbs.innerHTML = product.images.map((source, index) => `
     <img
       src="${escapeHtml(cloudinaryWidth(source, 300))}"
@@ -347,10 +372,44 @@ function updateModalImage() {
   currentImageIndex = (currentImageIndex + product.images.length) % product.images.length;
   zoomMainImage.src = cloudinaryWidth(product.images[currentImageIndex], 1600);
   zoomMainImage.alt = `${product.name} - imagen ${currentImageIndex + 1}`;
+  zoomCounter.textContent = `${currentImageIndex + 1} / ${product.images.length}`;
 
   zoomThumbs.querySelectorAll('img').forEach((thumb, index) => {
     thumb.classList.toggle('active', index === currentImageIndex);
   });
+}
+
+function bindModalSwipe() {
+  let startX = 0;
+  let startY = 0;
+
+  zoomMainWrap.addEventListener('touchstart', event => {
+    const touch = event.changedTouches[0];
+    startX = touch.clientX;
+    startY = touch.clientY;
+  }, { passive: true });
+
+  zoomMainWrap.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - startX;
+    const deltaY = touch.clientY - startY;
+    if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+    if (deltaX < 0) nextImage();
+    else previousImage();
+  }, { passive: true });
+}
+
+async function copyCurrentPieceLink() {
+  const product = products[currentProductIndex];
+  if (!product) return;
+
+  const url = `${location.origin}${location.pathname}#${product.id}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    zoomCopy.textContent = 'Enlace copiado';
+  } catch (error) {
+    window.prompt('Copia el enlace de la pieza', url);
+  }
 }
 
 function nextImage() {
