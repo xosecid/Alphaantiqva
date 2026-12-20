@@ -17,6 +17,7 @@ let products = [];
 let currentProductIndex = 0;
 let currentImageIndex = 0;
 let currentCategory = 'todo';
+let showAvailableOnly = false;
 
 const grid = document.getElementById('catalog-grid');
 const statusElement = document.getElementById('catalog-status');
@@ -32,7 +33,7 @@ async function initialiseCatalog() {
   bindStaticEvents();
 
   try {
-    const response = await fetch(`${DATA_FILE}?v=${Date.now()}`, { cache: 'no-store' });
+    const response = await fetch(DATA_FILE, { cache: 'no-cache' });
     if (!response.ok) throw new Error(`No se pudo abrir ${DATA_FILE} (${response.status})`);
 
     const text = await response.text();
@@ -49,6 +50,7 @@ async function initialiseCatalog() {
     renderCatalog();
     filterCategory('todo', false);
     statusElement.hidden = true;
+    revealPieceFromHash({ smooth: false });
   } catch (error) {
     console.error(error);
     statusElement.hidden = false;
@@ -91,7 +93,9 @@ function renderNavigation() {
     ...orderedCategories.map(category => {
       const label = CATEGORY_LABELS[category] || titleCase(category.replace(/-/g, ' '));
       return `<button type="button" class="category-tab" data-category="${escapeHtml(category)}">${escapeHtml(label)}</button>`;
-    })
+    }),
+    '<span class="nav-sep" aria-hidden="true"></span>',
+    '<button type="button" class="category-tab availability-tab" data-available-only="true" aria-pressed="false">Solo disponibles</button>'
   ];
 
   categoryNav.innerHTML = buttons.join('');
@@ -102,10 +106,14 @@ function renderCatalog() {
     const title = productDisplayTitle(product);
     const images = product.images.map((source, imageIndex) => {
       const displaySource = cloudinaryWidth(source, 800);
-      const modalSource = cloudinaryWidth(source, 1200);
-      const message = `Hola! estoy interesado en esta pieza: ${title}. Imagen: ${modalSource}`;
-      const whatsappUrl = buildWhatsappUrl(YOUR_WHATSAPP_NUMBER, message);
       const description = product.description || 'Joya de colección, acabado a mano.';
+      const overlayAction = product.sold
+        ? ''
+        : `<div class="wa-wrap">
+                <a class="whatsapp-link" href="${escapeHtml(buildProductWhatsappUrl(product))}" target="_blank" rel="noopener" aria-label="Contactar por WhatsApp" title="Contactar por WhatsApp">
+                  ${whatsappIcon()}
+                </a>
+              </div>`;
 
       return `
         <div class="carousel-item" data-product-index="${productIndex}" data-image-index="${imageIndex}">
@@ -113,27 +121,53 @@ function renderCatalog() {
           <div class="desc-overlay" aria-hidden="true">
             <div>
               <div>${escapeHtml(description)}</div>
-              <div class="wa-wrap">
-                <a class="whatsapp-link" href="${escapeHtml(whatsappUrl)}" target="_blank" rel="noopener" aria-label="Contactar por WhatsApp" title="Contactar por WhatsApp">
-                  ${whatsappIcon()}
-                </a>
-              </div>
+              ${overlayAction}
             </div>
           </div>
         </div>`;
     }).join('');
 
+    const dots = product.images.length > 1
+      ? `<div class="carousel-dots" aria-hidden="true">${product.images.map((_, index) => `<span class="${index === 0 ? 'active' : ''}"></span>`).join('')}</div>`
+      : '';
+
+    const metaAction = product.sold
+      ? '<p class="piece-status">Vendido</p>'
+      : `<a class="inquiry-link" href="${escapeHtml(buildProductWhatsappUrl(product))}" target="_blank" rel="noopener">
+            ${whatsappIcon()}
+            <span>Consultar</span>
+          </a>`;
+
     return `
-      <article class="item item-${escapeHtml(product.category)}" data-product-index="${productIndex}">
+      <article class="item item-${escapeHtml(product.category)}${product.sold ? ' is-sold' : ' is-available'}" id="${escapeHtml(product.id)}" data-product-index="${productIndex}" data-product-id="${escapeHtml(product.id)}">
         <button type="button" class="zoom-btn" data-product-index="${productIndex}" aria-label="Ampliar ${escapeHtml(product.name)}">+</button>
-        <div class="carousel">${images}</div>
-        <div class="meta mt-3 text-center"><h3 class="italic uppercase">${escapeHtml(title)}</h3></div>
+        <div class="carousel-wrap">
+          <div class="carousel">${images}</div>
+          ${dots}
+        </div>
+        <div class="meta mt-3 text-center">
+          <a class="piece-link" href="#${escapeHtml(product.id)}">
+            <h3 class="italic uppercase">${escapeHtml(title)}</h3>
+          </a>
+          ${metaAction}
+        </div>
       </article>`;
   }).join('');
+
+  bindCarouselIndicators();
 }
 
 function bindStaticEvents() {
   categoryNav.addEventListener('click', event => {
+    const availableButton = event.target.closest('[data-available-only]');
+    if (availableButton) {
+      showAvailableOnly = !showAvailableOnly;
+      availableButton.classList.toggle('active', showAvailableOnly);
+      availableButton.setAttribute('aria-pressed', showAvailableOnly ? 'true' : 'false');
+      applyFilters(true);
+      return;
+    }
+
     const button = event.target.closest('.category-tab');
     if (!button) return;
     filterCategory(button.dataset.category, true);
@@ -146,7 +180,14 @@ function bindStaticEvents() {
       return;
     }
 
-    if (event.target.closest('.whatsapp-link')) return;
+    if (event.target.closest('.whatsapp-link') || event.target.closest('.inquiry-link')) return;
+
+    const pieceLink = event.target.closest('.piece-link');
+    if (pieceLink) {
+      const article = pieceLink.closest('.item');
+      if (article) highlightPiece(article);
+      return;
+    }
 
     const carouselItem = event.target.closest('.carousel-item');
     if (!carouselItem) return;
@@ -183,21 +224,76 @@ function bindStaticEvents() {
     if (event.key === 'ArrowRight') nextImage();
     if (event.key === 'ArrowLeft') previousImage();
   });
+
+  window.addEventListener('hashchange', () => revealPieceFromHash({ smooth: true }));
 }
 
 function filterCategory(category, shouldScroll = true) {
   currentCategory = category || 'todo';
 
-  document.querySelectorAll('.category-tab').forEach(tab => {
+  document.querySelectorAll('.category-tab[data-category]').forEach(tab => {
     tab.classList.toggle('active', tab.dataset.category === currentCategory);
   });
 
+  applyFilters(shouldScroll);
+}
+
+function applyFilters(shouldScroll = true) {
   document.querySelectorAll('#catalog-grid .item').forEach(item => {
-    item.style.display = currentCategory === 'todo' || item.classList.contains(`item-${currentCategory}`) ? 'block' : 'none';
+    const matchesCategory = currentCategory === 'todo' || item.classList.contains(`item-${currentCategory}`);
+    const matchesAvailability = !showAvailableOnly || item.classList.contains('is-available');
+    item.style.display = matchesCategory && matchesAvailability ? 'block' : 'none';
   });
 
   document.querySelectorAll('.desc-overlay.active').forEach(overlay => setOverlayState(overlay, false));
   if (shouldScroll) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function bindCarouselIndicators() {
+  grid.querySelectorAll('.carousel').forEach(carousel => {
+    const dots = carousel.parentElement.querySelectorAll('.carousel-dots span');
+    if (!dots.length) return;
+
+    const updateDots = () => {
+      const width = carousel.clientWidth || 1;
+      const index = Math.max(0, Math.min(dots.length - 1, Math.round(carousel.scrollLeft / width)));
+      dots.forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === index));
+    };
+
+    carousel.addEventListener('scroll', updateDots, { passive: true });
+  });
+}
+
+function revealPieceFromHash({ smooth } = { smooth: true }) {
+  const pieceId = decodeURIComponent(String(location.hash || '').replace(/^#/, '')).trim();
+  if (!pieceId) return;
+
+  const article = document.getElementById(pieceId);
+  if (!article) return;
+
+  const product = products.find(item => item.id === pieceId);
+  if (product && currentCategory !== 'todo' && currentCategory !== product.category) {
+    filterCategory('todo', false);
+  }
+  if (product && product.sold && showAvailableOnly) {
+    showAvailableOnly = false;
+    const availableButton = categoryNav.querySelector('[data-available-only]');
+    if (availableButton) {
+      availableButton.classList.remove('active');
+      availableButton.setAttribute('aria-pressed', 'false');
+    }
+    applyFilters(false);
+  } else if (article.style.display === 'none') {
+    filterCategory('todo', false);
+  }
+
+  highlightPiece(article);
+  article.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+}
+
+function highlightPiece(article) {
+  document.querySelectorAll('.item.is-targeted').forEach(item => item.classList.remove('is-targeted'));
+  article.classList.add('is-targeted');
 }
 
 function openZoom(productIndex, imageIndex = 0) {
@@ -225,7 +321,7 @@ function renderModal() {
   const product = products[currentProductIndex];
   if (!product) return;
 
-  zoomTitle.textContent = productDisplayTitle(product);
+  zoomTitle.textContent = `${productDisplayTitle(product)}${product.sold ? ' - Vendido' : ''}`;
   zoomThumbs.innerHTML = product.images.map((source, index) => `
     <img
       src="${escapeHtml(cloudinaryWidth(source, 300))}"
@@ -278,7 +374,13 @@ function setOverlayState(overlay, active) {
 
 function productDisplayTitle(product) {
   const price = Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
-  return `${product.name}${price}${product.sold ? ' - Vendido' : ''}`;
+  return `${product.name}${price}`;
+}
+
+function buildProductWhatsappUrl(product) {
+  const image = product.images[0] ? cloudinaryWidth(product.images[0], 1200) : '';
+  const message = `Hola! estoy interesado en esta pieza: ${productDisplayTitle(product)}${image ? `. Imagen: ${image}` : ''}`;
+  return buildWhatsappUrl(YOUR_WHATSAPP_NUMBER, message);
 }
 
 function buildWhatsappUrl(number, text) {

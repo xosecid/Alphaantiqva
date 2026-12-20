@@ -4,6 +4,38 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Alpha Antiqva | Catálogo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23F0EEE9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%231A1A1A' font-family='Georgia,serif'%3EA%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="Catálogo de joyas y relojes antiguos de Alpha Antiqva. Anillos, pendientes, broches, collares y relojes de época, con consulta directa por WhatsApp." />
+  <link rel="canonical" href="https://www.alphaantiqva.com/" />
+  <meta name="theme-color" content="#F0EEE9" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Alpha Antiqva" />
+  <meta property="og:title" content="Alpha Antiqva | Joyas y relojes antiguos" />
+  <meta property="og:description" content="Catálogo de joyas y relojes antiguos. Consulta cada pieza disponible y comparte su enlace directo." />
+  <meta property="og:url" content="https://www.alphaantiqva.com/" />
+  <meta property="og:image" content="https://res.cloudinary.com/do7pipzqv/image/upload/w_1200,q_auto,f_jpg/v1790538100/IMG_4667_rqd1au.heic" />
+  <meta property="og:image:alt" content="Anillo rosetón de diamantes del catálogo Alpha Antiqva" />
+  <meta property="og:locale" content="es_ES" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Alpha Antiqva | Joyas y relojes antiguos" />
+  <meta name="twitter:description" content="Catálogo de joyas y relojes antiguos. Consulta cada pieza disponible y comparte su enlace directo." />
+  <meta name="twitter:image" content="https://res.cloudinary.com/do7pipzqv/image/upload/w_1200,q_auto,f_jpg/v1790538100/IMG_4667_rqd1au.heic" />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "JewelryStore",
+      "name": "Alpha Antiqva",
+      "url": "https://www.alphaantiqva.com/",
+      "description": "Catálogo de joyas y relojes antiguos.",
+      "image": "https://res.cloudinary.com/do7pipzqv/image/upload/w_1200,q_auto,f_jpg/v1790538100/IMG_4667_rqd1au.heic",
+      "telephone": "+34695886365",
+      "priceRange": "€€",
+      "areaServed": "ES"
+    }
+  </script>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Lato:wght@300;400&display=swap" rel="stylesheet">
@@ -15,21 +47,45 @@
 
     header { padding-top:3rem; padding-bottom:.5rem; text-align:center; }
     main { max-width:1200px; margin:0 auto; padding:0 16px 40px; }
-    nav { display:flex; justify-content:center; flex-wrap:wrap; gap:18px; padding:20px 12px; position:sticky; top:0; background:rgba(240,238,233,0.92); z-index:40; backdrop-filter:blur(6px); }
-    .category-tab { position:relative; padding-bottom:6px; cursor:pointer; font-size:12px; text-transform:uppercase; border:0; background:transparent; color:inherit; }
+    nav { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:18px; padding:20px 12px; position:sticky; top:0; background:rgba(240,238,233,0.92); z-index:40; backdrop-filter:blur(6px); }
+    .category-tab { position:relative; padding-bottom:6px; cursor:pointer; font-size:12px; text-transform:uppercase; border:0; background:transparent; color:inherit; letter-spacing:.08em; }
     .category-tab.active::after { content:''; position:absolute; left:0; bottom:0; width:100%; height:2px; background:var(--text); }
+    .nav-sep { width:1px; height:12px; background:rgba(26,26,26,.22); }
+    .availability-tab { font-style:italic; text-transform:none; letter-spacing:.04em; font-size:12px; }
 
     #catalog-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:24px; padding:24px 0; }
     @media(min-width:900px){ #catalog-grid { grid-template-columns:repeat(3,1fr); } }
 
     .catalog-status { text-align:center; padding:40px 16px; font-size:13px; color:#666; }
-    .item { position:relative; overflow:visible; }
+    .item { position:relative; overflow:visible; scroll-margin-top:96px; }
+    .item.is-targeted { outline:1px solid rgba(26,26,26,.28); outline-offset:8px; }
     .meta { margin-top:12px; text-align:center; }
+    .piece-link { color:inherit; text-decoration:none; }
+    .piece-link:hover h3, .piece-link:focus-visible h3 { text-decoration:underline; text-underline-offset:4px; }
+    .piece-status { margin:8px 0 0; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:#6b6b6b; }
+    .inquiry-link {
+      display:inline-flex; align-items:center; justify-content:center; gap:8px;
+      min-height:44px; margin-top:6px; padding:0 4px;
+      color:var(--text); text-decoration:none; font-size:11px; letter-spacing:.16em; text-transform:uppercase;
+      border-bottom:1px solid rgba(26,26,26,.35);
+    }
+    .inquiry-link:hover, .inquiry-link:focus-visible { border-bottom-color:var(--text); }
+    .inquiry-link svg { width:14px; height:14px; }
 
+    .carousel-wrap { position:relative; }
     .carousel { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; scrollbar-width:none; gap:0; }
     .carousel::-webkit-scrollbar { display:none; }
     .carousel-item { flex:0 0 100%; scroll-snap-align:start; position:relative; padding-bottom:6px; }
     .carousel-item img { width:100%; aspect-ratio:1/1.1; object-fit:cover; border-radius:6px; cursor:pointer; display:block; user-select:none; }
+    .carousel-dots {
+      position:absolute; left:0; right:0; bottom:14px; display:flex; justify-content:center; gap:6px;
+      pointer-events:none; z-index:20;
+    }
+    .carousel-dots span {
+      width:5px; height:5px; border-radius:50%; background:rgba(240,238,233,.55);
+      box-shadow:0 0 0 1px rgba(26,26,26,.18);
+    }
+    .carousel-dots span.active { background:#F0EEE9; box-shadow:0 0 0 1px rgba(26,26,26,.45); }
 
     .desc-overlay {
       position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -68,6 +124,8 @@
       .thumbs { width:100%; max-width:100%; flex-direction:row; justify-content:center; }
       .thumbs img { width:56px; height:56px; }
       .modal-body .main-wrap { width:100%; }
+      nav { gap:12px 14px; padding:16px 10px; }
+      .item { scroll-margin-top:132px; }
     }
   </style>
 </head>
