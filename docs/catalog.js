@@ -279,7 +279,7 @@ function setOverlayState(overlay, active) {
 }
 
 function productDisplayTitle(product) {
-  const price = Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
+  const price = !product.sold && Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
   return `${product.name}${price}${product.sold ? ' - Vendido' : ''}`;
 }
 
