@@ -329,7 +329,7 @@ function renderModal() {
   const product = products[currentProductIndex];
   if (!product) return;
 
-  const priceLabel = Number.isFinite(product.price) ? `${formatPrice(product.price)}€` : '';
+  const priceLabel = !product.sold && Number.isFinite(product.price) ? `${formatPrice(product.price)}€` : '';
   zoomTitle.textContent = product.name;
   zoomPrice.textContent = priceLabel;
   zoomRef.textContent = `${product.id} · ${product.sold ? 'Vendido' : 'Disponible'}`;
@@ -434,7 +434,7 @@ function setOverlayState(overlay, active) {
 }
 
 function productDisplayTitle(product) {
-  const price = Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
+  const price = !product.sold && Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
   return `${product.name}${price}`;
 }
 
