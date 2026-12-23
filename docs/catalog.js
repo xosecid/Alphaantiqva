@@ -17,6 +17,7 @@ let products = [];
 let currentProductIndex = 0;
 let currentImageIndex = 0;
 let currentCategory = 'todo';
+let showAvailableOnly = false;
 
 const grid = document.getElementById('catalog-grid');
 const statusElement = document.getElementById('catalog-status');
@@ -25,6 +26,15 @@ const zoomModal = document.getElementById('zoom-modal');
 const zoomMainImage = document.getElementById('zoom-main-image');
 const zoomThumbs = document.getElementById('zoom-thumbs');
 const zoomTitle = document.getElementById('zoom-title');
+const zoomPrice = document.getElementById('zoom-price');
+const zoomCounter = document.getElementById('zoom-counter');
+const zoomRef = document.getElementById('zoom-ref');
+const zoomSheetTitle = document.getElementById('zoom-sheet-title');
+const zoomSheetPrice = document.getElementById('zoom-sheet-price');
+const zoomDescription = document.getElementById('zoom-description');
+const zoomConsult = document.getElementById('zoom-consult');
+const zoomCopy = document.getElementById('zoom-copy');
+const zoomMainWrap = document.querySelector('.main-wrap');
 
 window.addEventListener('DOMContentLoaded', initialiseCatalog);
 
@@ -49,6 +59,7 @@ async function initialiseCatalog() {
     renderCatalog();
     filterCategory('todo', false);
     statusElement.hidden = true;
+    revealPieceFromHash({ smooth: false });
   } catch (error) {
     console.error(error);
     statusElement.hidden = false;
@@ -91,7 +102,9 @@ function renderNavigation() {
     ...orderedCategories.map(category => {
       const label = CATEGORY_LABELS[category] || titleCase(category.replace(/-/g, ' '));
       return `<button type="button" class="category-tab" data-category="${escapeHtml(category)}">${escapeHtml(label)}</button>`;
-    })
+    }),
+    '<span class="nav-sep" aria-hidden="true"></span>',
+    '<button type="button" class="category-tab" data-available-only="true" aria-pressed="false">Solo disponibles</button>'
   ];
 
   categoryNav.innerHTML = buttons.join('');
@@ -102,10 +115,14 @@ function renderCatalog() {
     const title = productDisplayTitle(product);
     const images = product.images.map((source, imageIndex) => {
       const displaySource = cloudinaryWidth(source, 800);
-      const modalSource = cloudinaryWidth(source, 1200);
-      const message = `Hola! estoy interesado en esta pieza: ${title}. Imagen: ${modalSource}`;
-      const whatsappUrl = buildWhatsappUrl(YOUR_WHATSAPP_NUMBER, message);
       const description = product.description || 'Joya de colección, acabado a mano.';
+      const overlayAction = product.sold
+        ? ''
+        : `<div class="wa-wrap">
+                <a class="whatsapp-link" href="${escapeHtml(buildProductWhatsappUrl(product))}" target="_blank" rel="noopener" aria-label="Contactar por WhatsApp" title="Contactar por WhatsApp">
+                  ${whatsappIcon()}
+                </a>
+              </div>`;
 
       return `
         <div class="carousel-item" data-product-index="${productIndex}" data-image-index="${imageIndex}">
@@ -113,27 +130,48 @@ function renderCatalog() {
           <div class="desc-overlay" aria-hidden="true">
             <div>
               <div>${escapeHtml(description)}</div>
-              <div class="wa-wrap">
-                <a class="whatsapp-link" href="${escapeHtml(whatsappUrl)}" target="_blank" rel="noopener" aria-label="Contactar por WhatsApp" title="Contactar por WhatsApp">
-                  ${whatsappIcon()}
-                </a>
-              </div>
+              ${overlayAction}
             </div>
           </div>
         </div>`;
     }).join('');
 
+    const dots = product.images.length > 1
+      ? `<div class="carousel-dots" aria-hidden="true">${product.images.map((_, index) => `<span class="${index === 0 ? 'active' : ''}"></span>`).join('')}</div>`
+      : '';
+
+    const soldLabel = product.sold ? '<p class="piece-status">Vendido</p>' : '';
+
     return `
-      <article class="item item-${escapeHtml(product.category)}" data-product-index="${productIndex}">
+      <article class="item item-${escapeHtml(product.category)}${product.sold ? ' is-sold' : ' is-available'}" id="${escapeHtml(product.id)}" data-product-index="${productIndex}" data-product-id="${escapeHtml(product.id)}">
         <button type="button" class="zoom-btn" data-product-index="${productIndex}" aria-label="Ampliar ${escapeHtml(product.name)}">+</button>
-        <div class="carousel">${images}</div>
-        <div class="meta mt-3 text-center"><h3 class="italic uppercase">${escapeHtml(title)}</h3></div>
+        <div class="carousel-wrap">
+          <div class="carousel">${images}</div>
+          ${dots}
+        </div>
+        <div class="meta mt-3 text-center">
+          <a class="piece-link" href="#${escapeHtml(product.id)}">
+            <h3 class="italic uppercase">${escapeHtml(title)}</h3>
+          </a>
+          ${soldLabel}
+        </div>
       </article>`;
   }).join('');
+
+  bindCarouselIndicators();
 }
 
 function bindStaticEvents() {
   categoryNav.addEventListener('click', event => {
+    const availableButton = event.target.closest('[data-available-only]');
+    if (availableButton) {
+      showAvailableOnly = !showAvailableOnly;
+      availableButton.classList.toggle('active', showAvailableOnly);
+      availableButton.setAttribute('aria-pressed', showAvailableOnly ? 'true' : 'false');
+      applyFilters(true);
+      return;
+    }
+
     const button = event.target.closest('.category-tab');
     if (!button) return;
     filterCategory(button.dataset.category, true);
@@ -147,6 +185,13 @@ function bindStaticEvents() {
     }
 
     if (event.target.closest('.whatsapp-link')) return;
+
+    const pieceLink = event.target.closest('.piece-link');
+    if (pieceLink) {
+      const article = pieceLink.closest('.item');
+      if (article) highlightPiece(article);
+      return;
+    }
 
     const carouselItem = event.target.closest('.carousel-item');
     if (!carouselItem) return;
@@ -171,11 +216,14 @@ function bindStaticEvents() {
   });
 
   document.getElementById('close-btn').addEventListener('click', closeZoom);
+  zoomCopy.addEventListener('click', copyCurrentPieceLink);
 
   zoomModal.addEventListener('click', event => {
     const frame = zoomModal.querySelector('.modal-frame');
     if (frame && !frame.contains(event.target)) closeZoom();
   });
+
+  bindModalSwipe();
 
   document.addEventListener('keydown', event => {
     if (zoomModal.style.display !== 'flex') return;
@@ -183,21 +231,76 @@ function bindStaticEvents() {
     if (event.key === 'ArrowRight') nextImage();
     if (event.key === 'ArrowLeft') previousImage();
   });
+
+  window.addEventListener('hashchange', () => revealPieceFromHash({ smooth: true }));
 }
 
 function filterCategory(category, shouldScroll = true) {
   currentCategory = category || 'todo';
 
-  document.querySelectorAll('.category-tab').forEach(tab => {
+  document.querySelectorAll('.category-tab[data-category]').forEach(tab => {
     tab.classList.toggle('active', tab.dataset.category === currentCategory);
   });
 
+  applyFilters(shouldScroll);
+}
+
+function applyFilters(shouldScroll = true) {
   document.querySelectorAll('#catalog-grid .item').forEach(item => {
-    item.style.display = currentCategory === 'todo' || item.classList.contains(`item-${currentCategory}`) ? 'block' : 'none';
+    const matchesCategory = currentCategory === 'todo' || item.classList.contains(`item-${currentCategory}`);
+    const matchesAvailability = !showAvailableOnly || item.classList.contains('is-available');
+    item.style.display = matchesCategory && matchesAvailability ? 'block' : 'none';
   });
 
   document.querySelectorAll('.desc-overlay.active').forEach(overlay => setOverlayState(overlay, false));
   if (shouldScroll) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function bindCarouselIndicators() {
+  grid.querySelectorAll('.carousel').forEach(carousel => {
+    const dots = carousel.parentElement.querySelectorAll('.carousel-dots span');
+    if (!dots.length) return;
+
+    const updateDots = () => {
+      const width = carousel.clientWidth || 1;
+      const index = Math.max(0, Math.min(dots.length - 1, Math.round(carousel.scrollLeft / width)));
+      dots.forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === index));
+    };
+
+    carousel.addEventListener('scroll', updateDots, { passive: true });
+  });
+}
+
+function revealPieceFromHash({ smooth } = { smooth: true }) {
+  const pieceId = decodeURIComponent(String(location.hash || '').replace(/^#/, '')).trim();
+  if (!pieceId) return;
+
+  const article = document.getElementById(pieceId);
+  if (!article) return;
+
+  const product = products.find(item => item.id === pieceId);
+  if (product && currentCategory !== 'todo' && currentCategory !== product.category) {
+    filterCategory('todo', false);
+  }
+  if (product && product.sold && showAvailableOnly) {
+    showAvailableOnly = false;
+    const availableButton = categoryNav.querySelector('[data-available-only]');
+    if (availableButton) {
+      availableButton.classList.remove('active');
+      availableButton.setAttribute('aria-pressed', 'false');
+    }
+    applyFilters(false);
+  } else if (article.style.display === 'none') {
+    filterCategory('todo', false);
+  }
+
+  highlightPiece(article);
+  article.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+}
+
+function highlightPiece(article) {
+  document.querySelectorAll('.item.is-targeted').forEach(item => item.classList.remove('is-targeted'));
+  article.classList.add('is-targeted');
 }
 
 function openZoom(productIndex, imageIndex = 0) {
@@ -219,13 +322,31 @@ function closeZoom() {
   document.body.style.overflow = '';
   zoomMainImage.src = '';
   zoomThumbs.innerHTML = '';
+  zoomCopy.textContent = 'Copiar enlace';
 }
 
 function renderModal() {
   const product = products[currentProductIndex];
   if (!product) return;
 
-  zoomTitle.textContent = productDisplayTitle(product);
+  const priceLabel = !product.sold && Number.isFinite(product.price) ? `${formatPrice(product.price)}€` : '';
+  zoomTitle.textContent = product.name;
+  zoomPrice.textContent = priceLabel;
+  zoomRef.textContent = `${product.id} · ${product.sold ? 'Vendido' : 'Disponible'}`;
+  zoomSheetTitle.textContent = product.name;
+  zoomSheetPrice.textContent = priceLabel;
+  zoomDescription.textContent = product.description || 'Joya de colección, acabado a mano.';
+
+  if (product.sold) {
+    zoomConsult.classList.add('is-hidden');
+    zoomConsult.removeAttribute('href');
+  } else {
+    zoomConsult.classList.remove('is-hidden');
+    zoomConsult.href = buildProductWhatsappUrl(product);
+  }
+
+  zoomCopy.textContent = 'Copiar enlace';
+  zoomThumbs.hidden = product.images.length < 2;
   zoomThumbs.innerHTML = product.images.map((source, index) => `
     <img
       src="${escapeHtml(cloudinaryWidth(source, 300))}"
@@ -253,10 +374,44 @@ function updateModalImage() {
   currentImageIndex = (currentImageIndex + product.images.length) % product.images.length;
   zoomMainImage.src = cloudinaryWidth(product.images[currentImageIndex], 1600);
   zoomMainImage.alt = `${product.name} - imagen ${currentImageIndex + 1}`;
+  zoomCounter.textContent = `${currentImageIndex + 1} / ${product.images.length}`;
 
   zoomThumbs.querySelectorAll('img').forEach((thumb, index) => {
     thumb.classList.toggle('active', index === currentImageIndex);
   });
+}
+
+function bindModalSwipe() {
+  let startX = 0;
+  let startY = 0;
+
+  zoomMainWrap.addEventListener('touchstart', event => {
+    const touch = event.changedTouches[0];
+    startX = touch.clientX;
+    startY = touch.clientY;
+  }, { passive: true });
+
+  zoomMainWrap.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - startX;
+    const deltaY = touch.clientY - startY;
+    if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+    if (deltaX < 0) nextImage();
+    else previousImage();
+  }, { passive: true });
+}
+
+async function copyCurrentPieceLink() {
+  const product = products[currentProductIndex];
+  if (!product) return;
+
+  const url = `${location.origin}${location.pathname}#${product.id}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    zoomCopy.textContent = 'Enlace copiado';
+  } catch (error) {
+    window.prompt('Copia el enlace de la pieza', url);
+  }
 }
 
 function nextImage() {
@@ -280,7 +435,13 @@ function setOverlayState(overlay, active) {
 
 function productDisplayTitle(product) {
   const price = !product.sold && Number.isFinite(product.price) ? ` ${formatPrice(product.price)}€` : '';
-  return `${product.name}${price}${product.sold ? ' - Vendido' : ''}`;
+  return `${product.name}${price}`;
+}
+
+function buildProductWhatsappUrl(product) {
+  const image = product.images[0] ? cloudinaryWidth(product.images[0], 1200) : '';
+  const message = `Hola! estoy interesado en esta pieza: ${productDisplayTitle(product)}${image ? `. Imagen: ${image}` : ''}`;
+  return buildWhatsappUrl(YOUR_WHATSAPP_NUMBER, message);
 }
 
 function buildWhatsappUrl(number, text) {
